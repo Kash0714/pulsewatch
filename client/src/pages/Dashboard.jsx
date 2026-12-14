@@ -7,6 +7,7 @@ export default function Dashboard() {
   const [monitors, setMonitors] = useState(null);
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('All');
 
   const load = useCallback(async () => {
     try {
@@ -44,6 +45,14 @@ export default function Dashboard() {
   const up = count((m) => m.isActive && m.currentStatus === 'up');
   const paused = count((m) => !m.isActive);
 
+  const filteredMonitors = (monitors || []).filter((m) => {
+    if (statusFilter === 'All') return true;
+    if (statusFilter === 'Up') return m.isActive && m.currentStatus === 'up';
+    if (statusFilter === 'Down') return m.isActive && m.currentStatus === 'down';
+    if (statusFilter === 'Paused') return !m.isActive;
+    return true;
+  });
+
   return (
     <>
       <div className="page-head">
@@ -59,6 +68,32 @@ export default function Dashboard() {
       </div>
 
       {error && <p className="error banner">{error}</p>}
+      <div className="range">
+        <button
+          type="button"
+          className={statusFilter === 'All' ? 'chip chip-on' : 'chip'}
+          aria-pressed={statusFilter === 'All'}
+          onClick={() => setStatusFilter('All')}
+        >All</button>
+        <button
+          type="button"
+          className={statusFilter === 'Up' ? 'chip chip-on' : 'chip'}
+          aria-pressed={statusFilter === 'Up'}
+          onClick={() => setStatusFilter('Up')}
+        >Up</button>
+        <button
+          type="button"
+          className={statusFilter === 'Down' ? 'chip chip-on' : 'chip'}
+          aria-pressed={statusFilter === 'Down'}
+          onClick={() => setStatusFilter('Down')}
+        >Down</button>
+        <button
+          type="button"
+          className={statusFilter === 'Paused' ? 'chip chip-on' : 'chip'}
+          aria-pressed={statusFilter === 'Paused'}
+          onClick={() => setStatusFilter('Paused')}
+        >Paused</button>
+      </div>
       {adding && <MonitorForm onSubmit={create} onCancel={() => setAdding(false)} />}
 
       {monitors === null && !error && <p className="muted">Loading monitors…</p>}
@@ -70,8 +105,13 @@ export default function Dashboard() {
         </div>
       )}
 
+      {monitors?.length > 0 && filteredMonitors.length === 0 && (
+        <div className="card empty-state">
+          <p className="muted">No monitors match this filter.</p>
+        </div>
+      )}
       <div className="stack">
-        {monitors?.map((m) => <MonitorCard key={m._id} monitor={m} onToggle={toggle} onDelete={remove} />)}
+        {monitors === null ? null : filteredMonitors.map((m) => <MonitorCard key={m._id} monitor={m} onToggle={toggle} onDelete={remove} />)}
       </div>
     </>
   );
