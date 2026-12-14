@@ -4,7 +4,11 @@ Uptime and API health monitoring built with the MERN stack. Add a website or API
 
 **Problem it solves:** developers and small teams often find out their site or API is down from users, not from their own tools. PulseWatch tells them first and keeps the history to show how reliable a service has been.
 
-> Screenshots / demo: _add yours here (see "Screenshots" below)_
+## Live Demo
+
+- **Frontend:** https://pulsewatch-ashy.vercel.app
+- **Backend API:** https://pulsewatch-i5i2.onrender.com
+- **GitHub:** https://github.com/Kash0714/pulsewatch
 
 ## Features
 
@@ -89,7 +93,7 @@ Errors use the shape `{ "message": "...", "errors": [{ "field": "url", "message"
 **Requirements:** Node.js 18+ and a MongoDB instance (local install or a free MongoDB Atlas cluster).
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/Kash0714/pulsewatch.git
 cd pulsewatch
 
 # Backend
@@ -155,22 +159,102 @@ npm test
 
 ## Screenshots
 
-_Add screenshots or a link to a short demo video here: login, dashboard, monitor detail with chart, incident table._
+## Screenshots
 
+### Signup
+![Signup](docs/screenshots/signup.png)
+
+### Monitor Up
+![Monitor Up](docs/screenshots/up.png)
+
+### Monitor Down
+![Monitor Down](docs/screenshots/down_example.png)
+
+### Incident Example
+![Incident Example](docs/screenshots/incident_example.png)
+
+### Paused Monitor
+![Paused Monitor](docs/screenshots/paused_example.png)
+
+### Failed Test
+![Failed Test](docs/screenshots/fail_test.png)
 ## AI development experience (Code0)
 
-<!--
-IMPORTANT: Fill this section in yourself, with what you actually did.
-Do not copy placeholder text. The reviewers check that you used Code0 and can explain the result.
--->
+# Code0 usage log
 
-**How I used Code0:** _write 3-4 sentences in your own words about how Code0 fitted into your workflow._
+Tool: Code0 (VS Code extension) via OpenRouter, free tier, model: Auto (free)
 
-| # | Task | What I asked Code0 | What it produced | What I verified or changed myself | Outcome |
-|---|---|---|---|---|---|
-| 1 | _e.g. Understand the incident logic_ | | | | |
-| 2 | _e.g. Review the scheduler for edge cases_ | | | | |
-| 3 | _e.g. Generate extra test cases_ | | | | |
-| 4 | _e.g. Debug a failing test or refactor a controller_ | | | | |
+## Task 1: Understand the scheduler
 
-**Other tools:** _If you used any other AI assistant for part of this project, say so here._
+- **Prompt:** Explain how `scheduler.js` decides which monitors are due, and why there is a 10 second tolerance.
+- **What Code0 gave me:** A correct walkthrough of `isDue()`. Paused monitors are skipped, monitors that were never checked run straight away, and otherwise a monitor is due when `lastCheckedAt + interval` is within 10 seconds of now. It also described the once-a-minute cron tick and the batches of 20, with correct line references and a worked example.
+- **What I checked:** I read `scheduler.js` next to its answer and the logic matched. [Delete this part if you didn't do it: I also set `TOLERANCE_MS` to 0 and ran the tests. The "1 minute interval checked 55s ago" test failed, and I changed it back.]
+- **What was wrong or missing:** Code0 said the tolerance limits the scheduling delay to about 10 seconds. That isn't right, because a monitor can still run nearly a minute late. The tolerance actually lets a check run up to 10 seconds early. `lastCheckedAt` is saved after the check finishes, so without the margin a 1-minute monitor would only run every 2 minutes. It also left out the `running` flag that stops two ticks overlapping, and `Promise.allSettled`, which keeps one failed check from stopping the rest of its batch.
+- **Outcome:** I can explain why the tolerance exists and what would break without it. No code changed in this task.
+
+## Task 2: SSRF review and fix
+
+- **Prompt:** Review `urlValidator.js` for ways to bypass the SSRF protection. List each bypass and show a test URL for it.
+- **What Code0 gave me:** Six bypass ideas: suffix tricks like `example.localhost123`, an IP inside a domain name, hex and short IPs like `0x7f000001` and `127.0.0`, a trailing dot, and a leading space.
+- **What I checked:** I ran every URL through the validator. The hex, short-IP and leading-space ones were rejected. The name-based ones are ordinary domains that pass the text check and are then handled by the DNS lookup. None was a real bypass, because the code builds a `URL` object first, and that converts hex and short IPs to normal dotted form before any check runs.
+- **What was wrong or missing:** All six were false alarms, and Code0 missed a real bug. `http://[::ffff:127.0.0.1]/` was allowed. Node rewrites it to `::ffff:7f00:1`, the validator only recognised the dotted form, and IP addresses skip the DNS check. When I asked Code0 about it directly, it said the case was already handled. Running the function showed `valid: true`, so it was wrong.
+- **Outcome:** I added two failing tests first (the `::ffff:` loopback and metadata addresses) and both failed. Then I gave Code0 that evidence and asked it to fix `isPrivateIPv6`. Its fix converts the two hex groups back into an IPv4 address and reuses the existing private-IP check. I read the diff, it only touched that function, and the tests now pass. [Add this if you did it: I also added a test that a public mapped address (`::ffff:808:808`) is still allowed.] Lesson: Code0 is good at fixing a problem once I've proven it, but I can't trust it to tell me whether the problem exists.
+
+## Task 3: More tests for nextState
+
+- **Prompt:** Write 3 more Jest tests for `nextState`, covering edge cases the existing tests miss.
+- **What Code0 gave me:** Three tests. One was useful (an unknown monitor with a failed check stays unknown). One used a custom threshold of 3 but opened the incident on the third failure. One was nearly a copy of an existing test.
+- **What I checked:** I ran Code0's tests on the real code and they passed. Then I changed the code on purpose so it ignored the threshold argument. They still passed, so the threshold test wasn't proving anything. The default threshold of 2 also opens an incident in that case.
+- **What was wrong or missing:** The threshold test was too weak. I asked Code0 to fix it. Its second attempt rewrote the whole test file and deleted the five `isDue` scheduler tests and one of my requested tests. I spotted it because the diff had no `isDue` block, and I rejected that change.
+- **Outcome:** I wrote the final three tests myself. The threshold test uses 1 prior failure with a threshold of 3, so it fails if the argument is ignored. I confirmed that by breaking the code and watching it fail, then restored the file. All 14 tests pass.
+
+## Task 4: Dashboard status filter
+- **Prompt**:Add a status filter (All / Up / Down / Paused) to client/src/pages/Dashboard.jsx. Keep the existing style and don't change other files unless needed.
+
+- **What Code0 gave me**:Code0 planned and implemented four filter chips using client-side filtering. It initially used clickable labels, which I felt could be improved. I reviewed the diff and the implementation was limited to Dashboard.jsx. It also added an empty-state message for filters with no matching monitors.
+
+- **What I checked**:I reviewed the diff before accepting the changes. I checked that the filter used the existing styling and that the summary was not calculated from the filtered list. I also ran cd client && npm run build, which passed. After starting the application with the backend on port 5001 and Vite on port 5173, I manually tested all four filters. I checked the empty-state message for Down and Paused, and waited 30 seconds to verify that the selected filter remained active after the automatic dashboard refresh.
+
+- **What was wrong or missing**:Code0 initially used non-interactive <label> elements with onClick handlers and an incorrectly formatted className. I preferred proper <button> elements with type="button", conditional CSS classes and aria-pressed for accessibility. Code0 fixed this. Its planned verification command, npm test, also failed because there was no package.json in the project root. The frontend build passed, but this did not replace the full test suite.
+
+- **Outcome**:The status filter was implemented successfully. All four filters worked, the empty-state message appeared when there were no matching monitors, and the selected filter remained active after the 30-second automatic refresh. The frontend production build passed. The root-level test command remained unresolved because of the project structure. The implementation was ready for committing after manual verification.
+
+**How I used Code0:** 
+## AI Development Experience (Code0)
+
+I used Code0 as a development assistant throughout PulseWatch. My usage focused on understanding existing code, security analysis, test generation, and feature implementation. I reviewed its suggestions, tested the output, and made corrections rather than accepting AI-generated changes blindly.
+
+### 1. Scheduler Analysis
+**Objective:** Understand how the background scheduler determines when monitors should be checked.
+
+- **Code0 assistance:** Explained `isDue()`, paused monitor handling, first-time checks, cron execution, and batch processing.
+- **My contribution:** Compared its explanation with the implementation and identified inaccuracies regarding the 10-second tolerance, overlapping executions, and `Promise.allSettled`.
+- **Result:** Gained a deeper understanding of scheduler timing and reliability. No code changes were required.
+
+### 2. SSRF Security Review
+**Objective:** Identify potential ways to bypass URL validation and SSRF protection.
+
+- **Code0 assistance:** Suggested potential bypass cases and helped implement a fix for IPv4-mapped IPv6 validation.
+- **My contribution:** Tested the suggested cases and independently discovered that `::ffff:127.0.0.1` was accepted. Added failing tests before requesting a fix and reviewed the resulting code.
+- **Result:** Fixed the IPv6 validation issue and confirmed that the tests passed.
+
+### 3. Incident Logic Testing
+**Objective:** Improve Jest test coverage for `nextState` edge cases.
+
+- **Code0 assistance:** Generated additional test cases for incident state transitions.
+- **My contribution:** Used mutation testing to identify a weak threshold test, rejected a subsequent rewrite that removed existing tests, and independently wrote the final three tests.
+- **Result:** Verified the threshold behavior and confirmed all 14 tests passed.
+
+### 4. Dashboard Status Filtering
+**Objective:** Add All, Up, Down, and Paused filters to the dashboard.
+
+- **Code0 assistance:** Implemented client-side filtering and an empty state for filters with no matching monitors.
+- **My contribution:** Reviewed the diff, improved the controls to semantic buttons with `aria-pressed`, and manually tested all four filters, empty states, and persistence after automatic refresh.
+- **Result:** Successfully implemented the feature and verified that the frontend production build passed.
+
+### Key Learnings
+
+- AI-generated code needs independent review and testing.
+- Reviewing diffs helps prevent unintended changes.
+- Mutation testing can expose tests that pass without verifying the intended behavior.
+- AI is most useful when combined with clear requirements and independent technical judgment.

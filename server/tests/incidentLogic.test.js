@@ -35,6 +35,21 @@ describe('nextState (incident state machine)', () => {
     expect(s.currentStatus).toBe('up');
     expect(s.event).toBeNull();
   });
+
+  test('unknown status with a down result keeps unknown and counts the failure', () => {
+    const s = nextState({ currentStatus: 'unknown', consecutiveFailures: 0 }, 'down');
+    expect(s).toEqual({ currentStatus: 'unknown', consecutiveFailures: 1, event: null });
+  });
+
+  test('threshold 3 with 1 prior failure does not open an incident', () => {
+    const s = nextState({ currentStatus: 'up', consecutiveFailures: 1 }, 'down', 3);
+    expect(s).toEqual({ currentStatus: 'up', consecutiveFailures: 2, event: null });
+  });
+
+  test('already down keeps counting failures without a new event', () => {
+    const s = nextState({ currentStatus: 'down', consecutiveFailures: 5 }, 'down');
+    expect(s).toEqual({ currentStatus: 'down', consecutiveFailures: 6, event: null });
+  });
 });
 
 describe('isDue (scheduler)', () => {
