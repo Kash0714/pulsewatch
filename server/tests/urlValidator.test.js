@@ -26,6 +26,8 @@ describe('validateUrlSyntax (SSRF protection)', () => {
     'file:///etc/passwd',
     'javascript:alert(1)',
     'not a url',
+    'http://[::ffff:127.0.0.1]/',
+    'http://[::ffff:169.254.169.254]/',
   ])('rejects %s', (url) => {
     expect(validateUrlSyntax(url).valid).toBe(false);
   });
